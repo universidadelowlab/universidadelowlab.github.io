@@ -36,10 +36,16 @@
   var ICO_CHAT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a8 8 0 0 1-11.8 7L4 20l1.4-4A8 8 0 1 1 20 11.5z"/><path d="M9 10.5h6M9 13.5h4"/></svg>';
   var ICO_TEMPO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
 
+  // Revenda: a conta nasce como revenda quando o e-mail foi pré-aprovado pelo admin (Administração › Revendas).
+  // A revenda ganha um fixo por mês mais um valor por venda feita pelos links dela (pagos pela LowLab, por Pix).
+  // A revenda não vê nada da comissão de afiliado da Cakto: os textos e as tarefas mudam, e o banco filtra os materiais (coluna audience).
+  var LINK_REVENDA = "/parceiros/?revenda#cadastro";
+
   var sb = null;
   var st = {
     user: null, profile: null, aff: null, lessons: [], done: new Set(), materials: [], filtro: "todos", team: null, minhas: [],
-    ck: {}, ckBanco: false, abertas: null, sujo: false, antesModal: null, calc: { m: 0, v: 0, forma: "pix" }
+    ck: {}, ckBanco: false, abertas: null, sujo: false, antesModal: null, calc: { m: 0, v: 0, forma: "pix" },
+    rev: null, previa: false, painel: null, painelEm: 0
   };
 
   // ---------- utilidades ----------
@@ -61,6 +67,11 @@
   // marcas antigas guardadas só no navegador (convites clicados antes da jornada)
   function marca(k) { try { return localStorage.getItem("ll_parc_" + k) === "1"; } catch (e) { return false; } }
   function ehAdmin() { return !!(st.profile && st.profile.role === "admin" && st.profile.status === "active"); }
+  // conta de revenda (ou o admin vendo a prévia da área da revenda)
+  function ehRev() { return !!st.rev; }
+  // material visível no modo atual: "todos", ou o público do modo (parceiro ou revenda)
+  function publicoDe(m) { return m.audience || "todos"; }
+  function visivel(m) { var p = publicoDe(m); return p === "todos" || p === (ehRev() ? "revenda" : "parceiro"); }
   // link de afiliação do plano: o da equipe, para quem é de uma equipe; senão, o oficial
   function conviteDe(p) {
     var t = st.team, id = t && (p.id === "campus" ? t.product_campus : t.product_circulo);
@@ -122,7 +133,19 @@
       "<p><b>Ficou com dúvida ou travou em alguma coisa?</b> Chame o Bruno, gestor de parceiros, no WhatsApp: " + esc(AJUDA_FONE) + ". Ele ajuda em qualquer etapa.</p>" +
       botaoAjuda("Chamar no WhatsApp", " gold") + "</div>";
   }
-  function matKey(k) { return st.materials.filter(function (m) { return m.key === k && m.active; })[0] || null; }
+  // material da jornada pela chave: a versão do modo atual (parceiro ou revenda) vem antes da versão para todos
+  function matKey(k) {
+    var c = st.materials.filter(function (m) { return m.key === k && m.active && visivel(m); });
+    return c.filter(function (m) { return publicoDe(m) !== "todos"; })[0] || c[0] || null;
+  }
+  function valorBr(v) { var n = Number(v) || 0; return n % 1 ? brl(n) : "R$ " + n.toLocaleString("pt-BR"); }
+  function dataBr(iso) { var p = String(iso || "").slice(0, 10).split("-"); return p.length === 3 ? p[2] + "/" + p[1] : ""; }
+  function dataBrAno(iso) { var p = String(iso || "").slice(0, 10).split("-"); return p.length === 3 ? p[2] + "/" + p[1] + "/" + p[0] : ""; }
+  // resumo dos valores da revenda, para títulos e textos
+  function termosRev(r) {
+    r = r || st.rev || {};
+    return valorBr(r.fixo_mensal) + " fixos por mês, mais " + valorBr(r.por_mensal) + " por venda do Mensal e " + valorBr(r.por_vitalicio) + " por venda do Vitalício";
+  }
 
   // ---------- progresso da jornada (salvo na conta; sem conta de parceiro, só neste navegador) ----------
   function chaveLocal() { return "ll_parc_ck_" + (st.user ? st.user.id : "anon"); }
@@ -142,6 +165,7 @@
   }
   var ckTimer = 0, ckAvisou = false;
   function salvarCk() {
+    if (st.previa) return; // prévia do admin: o progresso fica só na tela
     gravarCkLocal();
     if (!st.ckBanco) return;
     clearTimeout(ckTimer);
@@ -171,6 +195,21 @@
   document.querySelectorAll("[data-auth-tab]").forEach(function (b) {
     b.addEventListener("click", function () { abaAuth(b.getAttribute("data-auth-tab")); });
   });
+  // Link de cadastro da revenda (/parceiros/?revenda#cadastro): mesmos campos, sem o texto da comissão de afiliado.
+  // Quem é revenda é decidido no banco, pelo e-mail pré-aprovado; o link só muda os textos.
+  var CAD_REV = /[?&]revenda(=|&|$)/.test(location.search);
+  function modoCadastroRevenda() {
+    var f = $("fCadastro");
+    f.querySelector("h1").textContent = "Crie sua conta de revenda.";
+    f.querySelector(".lead").textContent = "Use o mesmo e-mail que você passou para a LowLab. Você recebe um e-mail para criar a senha e, ao entrar, encontra o passo a passo para começar a vender.";
+    $("bCadastro").textContent = "Criar minha conta";
+    document.querySelector('[data-auth-tab="login"]').textContent = "Já tenho conta";
+    document.querySelector('[data-auth-tab="cadastro"]').textContent = "Criar conta";
+    var np = $("vNaoParceiro");
+    np.querySelector("h1").textContent = "Ative sua conta de revenda.";
+    np.querySelector(".lead").innerHTML = 'Você entrou como <b id="npEmail"></b>. Ative com um clique para entrar na sua área.';
+    $("bVirarParceiro").textContent = "Ativar minha conta";
+  }
   function abaAuth(qual) {
     document.querySelectorAll("[data-auth-tab]").forEach(function (b) { b.classList.toggle("active", b.getAttribute("data-auth-tab") === qual); });
     $("fLogin").hidden = qual !== "login";
@@ -180,6 +219,7 @@
     b.addEventListener("click", async function () { await sb.auth.signOut(); location.hash = ""; location.reload(); });
   });
   $("bMenu").addEventListener("click", function () { $("side").classList.toggle("open"); });
+  $("conteudo").addEventListener("click", function (e) { if (e.target.closest && e.target.closest("[data-sair-previa]")) sairPrevia(); });
   $("modal").addEventListener("click", function (e) { if (e.target === $("modal") || e.target.hasAttribute("data-fechar")) fecharModal(); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("modal").hidden) fecharModal(); });
   function abrirModal(html) { $("modalCorpo").innerHTML = html; $("modal").hidden = false; $("modal").querySelector(".modal-box").scrollTop = 0; }
@@ -238,7 +278,7 @@
       };
       msg(out, erros[j.error] || "Não foi possível concluir agora. Tente de novo em instantes.", "err");
     } catch (e) { msg(out, traduz(e), "err"); }
-    b.disabled = false; b.textContent = "Criar minha conta de parceiro";
+    b.disabled = false; b.textContent = CAD_REV ? "Criar minha conta" : "Criar minha conta de parceiro";
   });
 
   $("bVirarParceiro").addEventListener("click", async function () {
@@ -252,7 +292,7 @@
       if (j.ok) { await carregar(); return; }
       msg(out, j.status === "blocked" ? "Essa conta está bloqueada para parceria. Fale com o suporte." : "Não foi possível ativar agora. Tente de novo.", "err");
     } catch (e) { msg(out, traduz(e), "err"); }
-    b.disabled = false; b.textContent = "Ativar minha conta de parceiro";
+    b.disabled = false; b.textContent = CAD_REV ? "Ativar minha conta" : "Ativar minha conta de parceiro";
   });
 
   // ---------- carregamento ----------
@@ -270,6 +310,13 @@
     var admin = ehAdmin();
     if (!st.aff && !admin) { $("npEmail").textContent = sess.user.email; views("vNaoParceiro"); return; }
     if (st.aff && st.aff.status === "blocked" && !admin) { views("vBloqueado"); return; }
+    st.rev = null; st.previa = false; st.painel = null;
+    if (st.aff) {
+      var rv = await sb.from("resellers").select("code,fixo_mensal,por_mensal,por_vitalicio,inicio,fim").eq("user_id", sess.user.id).maybeSingle();
+      if (!rv.error && rv.data) st.rev = rv.data;
+    }
+    JORNADA = ehRev() ? JORNADA_REV : JORNADA_PARC;
+    st.abertas = null;
     carregarCk();
     await carregarEquipes();
     await carregarConteudo();
@@ -306,7 +353,8 @@
     st.lessons = (l.data || []).filter(function (x) { return x.active || ehAdmin(); });
     var d = await sb.from("affiliate_progress").select("lesson_id").eq("user_id", st.user.id);
     st.done = new Set((d.data || []).map(function (x) { return x.lesson_id; }));
-    var m = await sb.from("affiliate_materials").select("id,position,title,kind,body,url,active,section,summary,key").order("position");
+    var m = await sb.from("affiliate_materials").select("id,position,title,kind,body,url,active,section,summary,key,audience").order("position");
+    if (m.error) m = await sb.from("affiliate_materials").select("id,position,title,kind,body,url,active,section,summary,key").order("position");
     if (m.error) m = await sb.from("affiliate_materials").select("id,position,title,kind,body,url,active,section,summary").order("position");
     if (m.error) m = await sb.from("affiliate_materials").select("id,position,title,kind,body,url,active").order("position");
     st.materials = (m.data || []).filter(function (x) { return x.active || ehAdmin(); });
@@ -330,7 +378,7 @@
     window.scrollTo(0, 0);
     if (ancora) setTimeout(function () { irPara(ancora); }, 60);
   }
-  function render(html) { $("conteudo").innerHTML = html; $("conteudo").focus({ preventScroll: true }); }
+  function render(html) { $("conteudo").innerHTML = avisoPrevia() + html; $("conteudo").focus({ preventScroll: true }); }
   function irPara(id) { var el = $(id); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }
   function ligarCopiar() {
     document.querySelectorAll("#conteudo [data-copiar]").forEach(function (b) { b.addEventListener("click", function () { copiar(b.getAttribute("data-copiar")); }); });
@@ -342,7 +390,8 @@
   function lido(k) { return function (a, ck) { return !!ck["m_" + k]; }; }
   // Lista do filtro de palavras dos comentários da live (TikTok: uma por vez; Instagram: cola tudo em Palavras ocultas)
   var LISTA_FILTRO = "golpe, golpista, golpistas, enganação, enganacao, estelionato, fraude, pirâmide, piramide, esquema, fake, mentira, mentiroso, picareta, charlatão, charlatao, vigarista, ladrão, ladrao, roubo, lixo, não compra, nao compra, não comprem, nao comprem, não vale a pena, nao vale a pena, perda de tempo, dinheiro jogado fora, olha meu perfil, chama no meu perfil, link no meu perfil, link na minha bio, segue meu perfil";
-  var JORNADA = [
+  // JORNADA é a jornada do modo atual: a do parceiro (JORNADA_PARC) ou a da revenda (montarJornadaRev)
+  var JORNADA_PARC = [
     {
       id: "e1", titulo: "Boas-vindas à parceria", tempo: "15 min",
       sub: "Entenda como a parceria funciona, quanto você ganha e o que pode e não pode fazer.",
@@ -741,15 +790,70 @@
       ]
     }
   ];
+  var JORNADA = JORNADA_PARC;
+
+  // Jornada da revenda: a mesma do parceiro, sem a afiliação na Cakto, sem o grupo dos parceiros e sem nada da comissão de afiliado.
+  // Os links de pagamento dela já vêm prontos (são fixos e ficam em Minha página de vendas).
+  function montarJornadaRev(base) {
+    var fora = { e2: 1, grupo: 1, compartilhar: 1 };
+    var etapas = {
+      e1: { titulo: "Boas-vindas", tempo: "10 min", sub: "Entenda como você ganha, como a venda é contada e o que pode e não pode fazer." },
+      e3: { sub: "Monte o seu endereço " + SITE_CURTO + "/p/seu-apelido e guarde os seus links de pagamento." },
+      e8: { titulo: "Sua rotina de vendas" }
+    };
+    var tarefas = {
+      guia: {
+        desc: "O que você vende, quanto ganha, como a venda é contada e quando recebe.",
+        passos: [
+          "Abra o guia e leia até o fim.",
+          "Veja em Quanto você ganha, aqui no Meu espaço, o seu fixo por mês e quanto ganha em cada venda.",
+          "Guarde a regra: a venda conta para você quando a pessoa paga por um dos seus links ou pela sua página."
+        ],
+        pronto: "Você sabe quanto ganha numa venda do Mensal e numa do Vitalício, e quando recebe."
+      },
+      links: {
+        id: "links_rev", titulo: "Guarde os seus links de pagamento", tempo: "3 min", soAuto: false, auto: null, autoTxt: null,
+        desc: "São os links do Mensal e do Vitalício que você manda no WhatsApp para quem vai comprar. É por eles que a venda conta para você.",
+        passos: [
+          "Abra Minha página de vendas e copie os dois links.",
+          "Salve os dois nas respostas rápidas do WhatsApp, junto com as mensagens prontas.",
+          "Mande sempre um dos seus links ou a sua página: a venda feita por outro link não conta para você."
+        ],
+        pronto: "Os dois links estão salvos no seu WhatsApp.",
+        acoes: [{ t: "nav", h: "#pagina", l: "Ver meus links" }]
+      },
+      pos_live: {
+        passos: [
+          "Responda o WhatsApp no mesmo dia: primeiro quem quer comprar, com o seu link de pagamento; depois, as dúvidas e os directs.",
+          "Anote o pico de pessoas, os novos seguidores, as perguntas que mais apareceram e as vendas do dia (em Quanto você ganha, aqui no Meu espaço).",
+          "Corte os 3 melhores momentos no Opus Clip e programe para os próximos dias."
+        ]
+      },
+      sexta: {
+        passos: [
+          "Em Quanto você ganha, aqui no Meu espaço, veja as vendas da semana.",
+          "Anote qual vídeo, live ou mensagem trouxe cada venda.",
+          "Repita o que funcionou e troque o que não trouxe nenhuma conversa."
+        ],
+        acoes: [{ t: "ir", id: "sec-ganhos", l: "Ver minhas vendas" }, { t: "mat", k: "rotina", l: "Ver a rotina" }]
+      }
+    };
+    return base.filter(function (e) { return !fora[e.id]; }).map(function (e) {
+      var n = Object.assign({}, e, etapas[e.id] || {});
+      n.tarefas = e.tarefas.filter(function (t) { return !fora[t.id]; }).map(function (t) { return Object.assign({}, t, tarefas[t.id] || {}); });
+      return n;
+    });
+  }
+  var JORNADA_REV = montarJornadaRev(JORNADA_PARC);
 
   function acoesDe(t, a) { return typeof t.acoes === "function" ? t.acoes(a) : (t.acoes || []); }
   function tarefaAuto(t, a, ck) { return !!(t.auto && t.auto(a, ck)); }
   function tarefaFeita(t, a, ck) { return !!ck[t.id] || tarefaAuto(t, a, ck); }
   function etapaFeita(e, a, ck) { return e.tarefas.every(function (t) { return tarefaFeita(t, a, ck); }); }
   function etapasFeitas() { return JORNADA.map(function (e) { return etapaFeita(e, st.aff, st.ck); }); }
-  function progresso(a, ck) {
+  function progresso(a, ck, jr) {
     var total = 0, feitas = 0, atual = -1;
-    JORNADA.forEach(function (e, i) {
+    (jr || JORNADA).forEach(function (e, i) {
       var f = e.tarefas.filter(function (t) { return tarefaFeita(t, a, ck); }).length;
       total += e.tarefas.length; feitas += f;
       if (atual < 0 && f < e.tarefas.length) atual = i;
@@ -764,6 +868,7 @@
       return m ? '<button class="' + cls + '" type="button" data-ler="' + esc(m.id) + '">' + esc(x.l) + "</button>" : "";
     }
     if (x.t === "nav") return '<a class="' + cls + '" href="' + esc(x.h) + '">' + esc(x.l) + "</a>";
+    if (x.t === "ir") return '<button class="' + cls + '" type="button" data-ir="' + esc(x.id) + '">' + esc(x.l) + "</button>";
     if (x.t === "ext") return '<a class="' + cls + '" href="' + esc(x.u) + '" target="_blank" rel="noopener">' + esc(x.l) + " ↗</a>";
     if (x.t === "campus") return '<a class="' + cls + '" href="/campus/" target="_blank" rel="noopener" data-ck-campus>' + esc(x.l) + " ↗</a>";
     if (x.t === "copiar") return '<button class="' + cls + '" type="button" data-copiar="' + esc(x.x) + '">' + esc(x.l) + "</button>";
@@ -783,23 +888,26 @@
     var etapa = pr.atual >= 0 ? JORNADA[pr.atual] : null;
     var prox = etapa ? etapa.tarefas.filter(function (t) { return !tarefaFeita(t, a, ck); })[0] : null;
     var nome = esc(primeiroNome());
-    var titulo = !etapa ? "Jornada completa, " + nome : pr.feitas === 0 ? "Boas-vindas à parceria, " + nome : "Seu próximo passo, " + nome;
+    var rev = ehRev();
+    var titulo = !etapa ? "Jornada completa, " + nome : pr.feitas === 0 ? (rev ? "Boas-vindas, " : "Boas-vindas à parceria, ") + nome : "Seu próximo passo, " + nome;
     var jornada = '<div class="jr-etapas" id="sec-jornada">' + JORNADA.map(function (e, i) { return etapaHtml(e, i, a, ck, pr, prox); }).join("") + "</div>";
     var chip = function (id, txt) { return '<button class="chip" type="button" data-ir="' + id + '">' + txt + "</button>"; };
     render(
-      '<div class="page-head"><p class="eyebrow">Sua jornada de parceiro</p><h1>' + titulo + '<span class="dot">.</span></h1>' +
-      "<p>São 8 etapas, do cadastro à rotina de vendas. Cada tarefa diz o que fazer, quanto tempo leva e quando está pronta. Marque ao terminar: o progresso fica salvo na sua conta. Os textos prontos ficam na aba Consulta rápida, e os vídeos oficiais, na aba Vídeos para cortes.</p></div>" +
+      '<div class="page-head"><p class="eyebrow">' + (rev ? "Sua jornada" : "Sua jornada de parceiro") + "</p><h1>" + titulo + '<span class="dot">.</span></h1>' +
+      "<p>São " + JORNADA.length + " etapas, do cadastro à rotina de vendas. Cada tarefa diz o que fazer, quanto tempo leva e quando está pronta. Marque ao terminar: o progresso fica salvo na sua conta. Os textos prontos ficam na aba Consulta rápida, e os vídeos oficiais, na aba Vídeos para cortes.</p></div>" +
       '<div class="jr-atalhos"><span>Ir para:</span>' + chip("sec-jornada", "Jornada") + '<a class="chip" href="#consulta">Consulta rápida</a>' +
       '<a class="chip" href="#cortes">Vídeos para cortes</a>' + chip("sec-ganhos", "Quanto você ganha") + "</div>" +
-      (!a ? '<div class="jr-aviso">Você está vendo a jornada como administrador, sem conta de parceiro. O progresso fica salvo só neste navegador.</div>' : "") +
-      (st.team ? '<div class="jr-aviso">Você faz parte da <b>' + esc(st.team.name) + '</b>. Na etapa 2, os botões de afiliação já levam aos produtos da equipe. Quem lidera a equipe acompanha o seu progresso e as suas vendas: para as vendas aparecerem, use na Cakto o mesmo e-mail da sua conta aqui.</div>' + recadoEquipeHtml(st.team) : "") +
+      (!a && !st.previa ? '<div class="jr-aviso">Você está vendo a jornada como administrador, sem conta de parceiro. O progresso fica salvo só neste navegador.</div>' : "") +
+      (st.team && !rev ? '<div class="jr-aviso">Você faz parte da <b>' + esc(st.team.name) + '</b>. Na etapa 2, os botões de afiliação já levam aos produtos da equipe. Quem lidera a equipe acompanha o seu progresso e as suas vendas: para as vendas aparecerem, use na Cakto o mesmo e-mail da sua conta aqui.</div>' + recadoEquipeHtml(st.team) : "") +
       topoJornada(pr, etapa, prox, a) +
       (paginaPronta() ? linhaLink() : "") +
       ajudaHtml() +
       jornada +
-      '<div class="jr-extra">' + cartaoComissao() + cartaoCampus() + "</div>"
+      (rev ? secaoGanhosRev() + '<div class="jr-extra solo">' + cartaoCampus() + "</div>"
+        : '<div class="jr-extra">' + cartaoComissao() + cartaoCampus() + "</div>")
     );
     ligarJornada();
+    if (rev) mostrarPainelRev();
     if (manterScroll) window.scrollTo(0, y);
   }
 
@@ -818,13 +926,13 @@
         '<p class="jr-next-desc">' + esc(txtEq(prox.desc)) + "</p>" +
         '<div class="jr-acts">' + principal + '<button class="btn small" type="button" data-ir-tk="' + prox.id + '">Ver como fazer</button></div></div>';
     } else {
-      lado = '<div class="jr-next"><p class="eyebrow">Tudo pronto</p><h3>Você completou as 8 etapas.</h3>' +
+      lado = '<div class="jr-next"><p class="eyebrow">Tudo pronto</p><h3>Você completou as ' + JORNADA.length + " etapas.</h3>" +
         '<p class="jr-next-desc">Agora é rotina: vídeos todo dia, lives no mesmo horário e a revisão de sexta. Os textos prontos estão na aba Consulta rápida, e material novo aparece lá.</p>' +
         '<div class="jr-acts">' + acaoHtml({ t: "mat", k: "rotina", l: "Ver a rotina da semana" }, true) + '<a class="btn small" href="#consulta">Abrir a Consulta rápida</a></div></div>';
     }
     return '<div class="jr-top"><div class="jr-prog"><div class="jr-ring" style="--p:' + pct + '" role="img" aria-label="' + pct + '% da jornada concluída"><b>' + pct + "%</b></div>" +
       '<div class="jr-prog-txt"><p class="eyebrow">Seu progresso</p><h3>' + pr.feitas + " de " + pr.total + " tarefas</h3><p>" +
-      (etapa ? "Você está na etapa " + (pr.atual + 1) + " de 8: " + esc(etapa.titulo) + "." : "As 8 etapas estão concluídas.") + "</p>" +
+      (etapa ? "Você está na etapa " + (pr.atual + 1) + " de " + JORNADA.length + ": " + esc(etapa.titulo) + "." : "As " + JORNADA.length + " etapas estão concluídas.") + "</p>" +
       '<div class="jr-dots">' + dots + "</div></div></div>" + lado + "</div>";
   }
 
@@ -908,11 +1016,82 @@
       '<div class="tk-acts">' + acaoHtml({ t: "campus", l: "Abrir o campus" }, false) + acaoHtml({ t: "mat", k: "tour", l: "Como mostrar na live" }, false) + "</div></div>";
   }
 
+  // ---------- Revenda: ganhos (fixo do mês + valor por venda feita pelos links dela) ----------
+  function secaoGanhosRev() {
+    return '<section class="jr-sec" id="sec-ganhos"><div class="jr-sec-head"><div><p class="eyebrow">Quanto você ganha</p><h2>Seus ganhos</h2>' +
+      "<p>" + esc(termosRev()) + ". No Mensal, conta a primeira mensalidade de cada aluno. O pagamento é por Pix, uma vez por mês, no fim de cada ciclo.</p></div></div>" +
+      '<div class="panel" id="revPainel"><div class="loader" style="margin:24px auto"></div></div></section>';
+  }
+  async function mostrarPainelRev() {
+    var el = $("revPainel"); if (!el) return;
+    if (st.previa) {
+      el.innerHTML = '<div class="mat-vazio"><p><b>Prévia.</b> Aqui a revenda vê o ciclo atual, as vendas feitas pelos links dela e quanto tem a receber. O que você vai pagar para cada uma fica em Administração › Revendas.</p></div>';
+      return;
+    }
+    if (!st.painel || Date.now() - st.painelEm > 60000) {
+      var r = await sb.rpc("lowlab_revenda_painel");
+      if (r.error || !r.data) { el.innerHTML = '<div class="empty">Não foi possível carregar as suas vendas agora. Tente de novo em instantes.</div>'; return; }
+      st.painel = r.data; st.painelEm = Date.now();
+    }
+    el = $("revPainel"); if (el) el.innerHTML = painelRevHtml(st.painel, false);
+  }
+  var SITUACAO = {
+    conta: ["ok", "Conta"],
+    garantia: ["", "Em garantia"],
+    reembolso: ["err", "Reembolsada · não conta"],
+    chargeback: ["err", "Chargeback · não conta"]
+  };
+  function nomePlano(p) { return p === "vitalicio" ? "Vitalício" : "Mensal"; }
+  function qtdVendas(n) { return n + (n === 1 ? " venda" : " vendas"); }
+  // d: resultado de lowlab_revenda_painel / admin_revendas. admin: mostra o botão de pagamento em cada ciclo.
+  function painelRevHtml(d, admin, uid) {
+    var ciclos = d.ciclos || [], vendas = d.vendas || [];
+    var atual = ciclos.filter(function (c) { return c.atual; })[0] || null;
+    var cards = atual
+      ? '<div class="eq-stats">' +
+        '<div class="eq-stat"><span>Ciclo atual · ' + dataBr(atual.inicio) + " a " + dataBr(atual.fim) + "</span><b>" + brl(Number(atual.total) || 0) + "</b><small>" +
+          valorBr(atual.fixo) + " fixos + " + brl(Number(atual.vendas_valor) || 0) + " em vendas</small></div>" +
+        '<div class="eq-stat"><span>Vendas do Mensal no ciclo</span><b>' + (atual.mensal || 0) + "</b><small>" + brl((atual.mensal || 0) * (Number(d.termos.por_mensal) || 0)) + "</small></div>" +
+        '<div class="eq-stat"><span>Vendas do Vitalício no ciclo</span><b>' + (atual.vitalicio || 0) + "</b><small>" + brl((atual.vitalicio || 0) * (Number(d.termos.por_vitalicio) || 0)) + "</small></div></div>"
+      : '<div class="mat-vazio"><p><b>' + (d.termos.inicio > (d.hoje || "") ? "O primeiro ciclo começa em " + dataBrAno(d.termos.inicio) + "." : "Nenhum ciclo em aberto.") + "</b></p></div>";
+    var tabVendas = !vendas.length
+      ? '<div class="mat-vazio"><p><b>Nenhuma venda ainda.</b> As vendas aparecem aqui assim que o pagamento é aprovado.</p></div>'
+      : '<div class="table-wrap"><table class="rev-tab rev-vendas"><thead><tr><th>Data</th><th>Plano</th><th>Cliente</th><th class="num">Valor</th><th>Situação</th></tr></thead><tbody>' +
+        vendas.map(function (v) {
+          var s = SITUACAO[v.situacao] || ["", v.situacao];
+          var txt = v.situacao === "garantia" && v.garantia_ate ? "Em garantia até " + dataBr(v.garantia_ate) : s[1];
+          return "<tr><td>" + dataBrAno(v.data) + "</td><td>" + nomePlano(v.plano) + "</td><td>" + esc(v.cliente || "—") + '</td><td class="num">' +
+            (v.situacao === "reembolso" || v.situacao === "chargeback" ? "—" : brl(Number(v.valor) || 0)) + '</td><td><span class="badge ' + s[0] + '">' + esc(txt) + "</span></td></tr>";
+        }).join("") + "</tbody></table></div>";
+    var fechados = ciclos.filter(function (c) { return !c.atual; });
+    var tabCiclos = !fechados.length && !admin ? "" :
+      '<p class="eyebrow rev-sub">Ciclos</p><div class="table-wrap"><table class="rev-tab rev-ciclos"><thead><tr><th>Ciclo</th><th class="num">Mensal</th><th class="num">Vitalício</th><th class="num">Total</th><th>Pagamento</th>' + (admin ? "<th></th>" : "") + "</tr></thead><tbody>" +
+      ciclos.map(function (c) {
+        var pago = c.pago_em ? '<span class="badge ok">Pago em ' + dataBr(c.pago_em) + (Number(c.valor_pago) !== Number(c.total) ? " · " + brl(Number(c.valor_pago) || 0) : "") + "</span>"
+          : c.atual ? '<span class="badge">Em andamento</span>' : '<span class="badge err">A pagar</span>';
+        // o ciclo em andamento só pode ser pago depois de fechar (o total ainda muda)
+        var acao = !admin ? "" : '<td class="acao">' + (c.pago_em
+          ? '<button class="btn small" type="button" data-rev-desfazer="' + esc(uid) + '" data-ciclo="' + esc(c.inicio) + '">Desfazer</button>'
+          : c.atual ? ""
+          : '<button class="btn small gold" type="button" data-rev-pagar="' + esc(uid) + '" data-ciclo="' + esc(c.inicio) + '" data-valor="' + esc(c.total) + '">Marcar como pago</button>') + "</td>";
+        return '<tr><td data-l="Ciclo">' + dataBr(c.inicio) + " a " + dataBr(c.fim) + '</td><td class="num" data-l="Mensal">' + (c.mensal || 0) + '</td><td class="num" data-l="Vitalício">' + (c.vitalicio || 0) +
+          '</td><td class="num" data-l="Total"><b>' + brl(Number(c.total) || 0) + '</b></td><td data-l="Pagamento">' + pago + "</td>" + acao + "</tr>";
+      }).join("") + "</tbody></table></div>";
+    var temGarantia = vendas.some(function (v) { return v.situacao === "garantia"; });
+    return cards + '<p class="eyebrow rev-sub">Vendas pelos ' + (admin ? "links dela" : "seus links") + "</p>" + tabVendas + tabCiclos +
+      '<p class="hint">Conta a venda paga por ' + (admin ? "um dos links dela ou pela página dela" : "um dos seus links ou pela sua página") + ", a partir de " + dataBrAno(d.termos.inicio) +
+      ". Reembolso e chargeback não contam. No Mensal, conta só a primeira mensalidade de cada aluno." +
+      (temGarantia ? " Em garantia: o aluno ainda pode pedir reembolso nos 7 dias da garantia; se pedir, a venda sai da conta." : "") + "</p>";
+  }
+  function avisoPrevia() {
+    return st.previa ? '<div class="jr-aviso previa"><b>Prévia da revenda.</b> Você está vendo a área como uma revenda vê. Nada do que você marcar aqui fica salvo. <button class="link inline" type="button" data-sair-previa>Sair da prévia</button></div>' : "";
+  }
+
   // ---------- Consulta rápida (aba própria no menu) ----------
   // Todos os textos prontos num lugar só, para o dia a dia (substitui a antiga aba Material de apoio).
   function telaConsulta(manterScroll) {
     var y = window.scrollY;
-    var textos = st.materials.filter(function (m) { return m.active && m.kind === "text" && secaoDe(m) !== "videos"; });
+    var textos = st.materials.filter(function (m) { return m.active && visivel(m) && m.kind === "text" && secaoDe(m) !== "videos"; });
     var regras = matKey("regras");
     var lidos = textos.filter(lidoMat).length;
     var grupos = SECOES.filter(function (s) { return s.id !== "videos"; }).map(function (s) {
@@ -941,7 +1120,7 @@
   // ---------- Vídeos para cortes (aba própria no menu) ----------
   // Cada vídeo é um material da seção "videos", do tipo Link, com o link do YouTube (Administração › Textos e vídeos).
   function telaCortes() {
-    var videos = st.materials.filter(function (m) { return m.active && secaoDe(m) === "videos" && m.url; });
+    var videos = st.materials.filter(function (m) { return m.active && visivel(m) && secaoDe(m) === "videos" && m.url; });
     var guia = matKey("opus");
     render(
       '<div class="page-head"><p class="eyebrow">Conteúdo pronto</p><h1>Vídeos para cortes<span class="dot">.</span></h1>' +
@@ -1032,7 +1211,38 @@
   }
 
   // ---------- Minha página de vendas ----------
+  // Revenda: os links de pagamento já vêm prontos e são fixos; ela escolhe só o nome e o apelido da página.
+  function telaPaginaRev() {
+    var a = st.previa ? { display_name: "Nome da revenda", slug: "", link_campus: "https://pay.cakto.com.br/rxwauq4?sck=rev-exemplo", link_circulo: "https://pay.cakto.com.br/avq292e?sck=rev-exemplo" } : st.aff;
+    var link = st.previa ? "" : linkPagina();
+    render(
+      '<div class="page-head"><p class="eyebrow">Pronta para divulgar</p><h1>Sua página de vendas<span class="dot">.</span></h1>' +
+      "<p>É a página oficial da LowLab com os botões de compra nos seus links de pagamento. Mande a página ou os links no privado, para quem pedir.</p></div>" +
+      '<div class="panel"><p class="eyebrow">Seus links de pagamento</p><h3>Mande no WhatsApp para quem vai comprar</h3>' +
+      PLANOS.map(function (p) {
+        var u = a[p.campo] || "";
+        return '<p class="rev-plano"><b>' + esc(p.nome) + "</b> · " + brl(p.preco) + esc(p.periodo) + "</p>" +
+          (u ? '<div class="copy-row"><span>' + esc(u) + '</span><button class="btn small gold" type="button" data-copiar="' + esc(u) + '">Copiar</button></div>'
+            : '<p class="hint">Link ainda não liberado. Fale com o Bruno.</p>');
+      }).join("") +
+      '<p class="hint">A venda conta para você quando a pessoa paga por um destes links ou pela sua página. Os links são fixos: não troque nem encurte, senão a venda não aparece para você.</p></div>' +
+      (link ? '<div class="panel"><p class="eyebrow">Sua página · mande no privado, para quem pedir</p><div class="copy-row"><span>' + esc(link) + '</span><a class="btn small" href="' + esc(link) + '" target="_blank" rel="noopener">Abrir ↗</a><button class="btn small gold" type="button" data-copiar="' + esc(link) + '">Copiar</button></div></div>' : "") +
+      '<form class="panel" id="fPagina" novalidate><div class="grid2"><div><label for="pNome">Seu nome na página</label><input id="pNome" type="text" maxlength="60" value="' + esc(a.display_name || (st.profile && st.profile.full_name) || "") + '" placeholder="Ex.: Ana Souza"><p class="hint">Aparece discretamente na página como quem indicou.</p></div>' +
+      '<div><label for="pSlug">Apelido do endereço</label><input id="pSlug" type="text" maxlength="30" value="' + esc(a.slug || "") + '" placeholder="ex.: ana-souza"><p class="hint">' + esc(SITE) + '/p/<b id="slugPrev">' + esc(a.slug || "seu-apelido") + "</b> · letras minúsculas, números e hífen</p></div></div>" +
+      '<button class="btn gold" id="bSalvarPagina" type="submit">Salvar minha página</button><p class="msg" id="mPagina" role="status"></p></form>'
+    );
+    ligarCopiar();
+    $("pSlug").addEventListener("input", function () {
+      var v = $("pSlug").value.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9-]+/g, "-").replace(/^-+/, "").slice(0, 30);
+      $("pSlug").value = v; $("slugPrev").textContent = v || "seu-apelido";
+    });
+    $("fPagina").addEventListener("submit", function (ev) {
+      if (st.previa) { ev.preventDefault(); toast("Na prévia, nada é salvo."); return; }
+      salvarPagina(ev);
+    });
+  }
   function telaPagina() {
+    if (ehRev()) { telaPaginaRev(); return; }
     if (!st.aff) {
       render('<div class="page-head"><p class="eyebrow">Prévia de administrador</p><h1>Sua página de vendas<span class="dot">.</span></h1>' +
         "<p>Cada parceiro configura aqui o apelido e os links de afiliado da Cakto. Esta conta é de administrador e não tem página própria.</p></div>" +
@@ -1079,7 +1289,8 @@
     if (!slug) { msg(out, "Escolha um apelido para o endereço da sua página.", "err"); $("pSlug").focus(); return; }
     if (!APELIDO.test(slug)) { msg(out, "O apelido precisa ter de 3 a 30 caracteres: letras minúsculas, números e hífen.", "err"); $("pSlug").focus(); return; }
     if (RESERVADOS.indexOf(slug) >= 0) { msg(out, "Esse apelido é reservado. Escolha outro.", "err"); return; }
-    for (var i = 0; i < PLANOS.length; i++) {
+    // revenda: os links são fixos (o banco também não deixa trocar)
+    for (var i = 0; !ehRev() && i < PLANOS.length; i++) {
       var p = PLANOS[i], v = $("pl_" + p.id).value.trim();
       if (v && (!LINK_CAKTO.test(v) || v.length > 300)) { msg(out, "O link do " + p.nome + " precisa ser um link da Cakto (começa com https://pay.cakto.com.br/).", "err"); $("pl_" + p.id).focus(); return; }
       dados[p.campo] = v || null;
@@ -1091,6 +1302,7 @@
     st.aff = Object.assign({}, st.aff, r.data);
     toast("Página salva!");
     telaPagina();
+    if (ehRev()) { msg($("mPagina"), "Tudo certo: sua página está no ar. Próximo passo em Meu espaço: teste a página como um cliente.", "ok"); return; }
     var ambos = !!(st.aff.link_campus && st.aff.link_circulo);
     msg($("mPagina"), ambos ? "Tudo certo: sua página está no ar. Próximo passo em Meu espaço: teste a página como um cliente."
       : paginaPronta() ? "Salvo. Sua página está no ar com um plano; cole o link do outro plano para ele aparecer também."
@@ -1168,8 +1380,8 @@
       var a = { slug: x.apelido, link_campus: x.tem_mensal ? "x" : null, link_circulo: x.tem_vitalicio ? "x" : null };
       var ck = {}; var c = x.checklist && typeof x.checklist === "object" ? x.checklist : {};
       Object.keys(c).forEach(function (k) { if (c[k]) ck[k] = 1; });
-      var pr = progresso(a, ck);
-      var etapa = pr.atual >= 0 ? "etapa " + (pr.atual + 1) + " · " + JORNADA[pr.atual].titulo : "jornada completa";
+      var pr = progresso(a, ck, JORNADA_PARC);
+      var etapa = pr.atual >= 0 ? "etapa " + (pr.atual + 1) + " · " + JORNADA_PARC[pr.atual].titulo : "jornada completa";
       return "<tr><td><b>" + esc(x.nome) + "</b>" + (x.status !== "active" ? ' <span class="badge err">Bloqueado</span>' : "") + "</td>" +
         "<td><small>" + pr.feitas + "/" + pr.total + " · " + esc(etapa) + "</small></td>" +
         "<td>" + (x.tem_mensal ? '<span class="badge ok">Mensal</span> ' : "") + (x.tem_vitalicio ? '<span class="badge ok">Vitalício</span>' : "") + (!x.tem_mensal && !x.tem_vitalicio ? "<small>ainda não</small>" : "") + "</td>" +
@@ -1400,21 +1612,23 @@
   var adminAba = "afiliados";
   async function telaAdmin() {
     if (!ehAdmin()) { location.hash = "inicio"; return; }
-    render('<div class="page-head"><p class="eyebrow">Só para você</p><h1>Administração<span class="dot">.</span></h1><p>Afiliados, aulas e os textos e vídeos da Área de Parceiros (Consulta rápida, jornada e Vídeos para cortes).</p></div>' +
-      '<div class="chips">' + [["afiliados", "Afiliados"], ["aulas", "Aulas"], ["material", "Textos e vídeos"]].map(function (t) {
+    render('<div class="page-head"><p class="eyebrow">Só para você</p><h1>Administração<span class="dot">.</span></h1><p>Afiliados, revendas, aulas e os textos e vídeos da Área de Parceiros (Consulta rápida, jornada e Vídeos para cortes).</p></div>' +
+      '<div class="chips">' + [["afiliados", "Afiliados"], ["revendas", "Revendas"], ["aulas", "Aulas"], ["material", "Textos e vídeos"]].map(function (t) {
         return '<button class="chip' + (adminAba === t[0] ? " active" : "") + '" data-aba="' + t[0] + '">' + t[1] + "</button>";
       }).join("") + '</div><div id="adminCorpo"><div class="loader" style="margin:30px auto"></div></div>');
     document.querySelectorAll("[data-aba]").forEach(function (b) { b.addEventListener("click", function () { adminAba = b.getAttribute("data-aba"); telaAdmin(); }); });
     if (adminAba === "afiliados") await adminAfiliados();
+    else if (adminAba === "revendas") await adminRevendas();
     else if (adminAba === "aulas") adminAulas();
     else adminMaterial();
   }
 
-  function jornadaCelula(x) {
+  function jornadaCelula(x, jr) {
+    jr = jr || JORNADA_PARC;
     var ck = x.checklist && typeof x.checklist === "object" ? x.checklist : {};
-    var pr = progresso(x, ck), pct = Math.round(pr.feitas / pr.total * 100);
+    var pr = progresso(x, ck, jr), pct = Math.round(pr.feitas / pr.total * 100);
     return '<div class="mini"><span>' + pr.feitas + "/" + pr.total + '</span><span class="mini-bar"><i style="width:' + pct + '%"></i></span></div>' +
-      "<small>" + (pr.atual >= 0 ? "Etapa " + (pr.atual + 1) + " · " + esc(JORNADA[pr.atual].titulo) : "Jornada completa") + "</small>";
+      "<small>" + (pr.atual >= 0 ? "Etapa " + (pr.atual + 1) + " · " + esc(jr[pr.atual].titulo) : "Jornada completa") + "</small>";
   }
   async function adminAfiliados() {
     var a = await sb.from("affiliates").select(COLS_AFF + ",checklist").order("created_at", { ascending: false });
@@ -1428,12 +1642,16 @@
     var eqPorId = {}, liderPor = {}, timeDe = {};
     if (!eqs.error) (eqs.data || []).forEach(function (t) { eqPorId[t.id] = t; if (t.master_user_id) liderPor[t.master_user_id] = t; });
     if (!tms.error) (tms.data || []).forEach(function (x) { if (x.team_id) timeDe[x.user_id] = x.team_id; });
+    // revendas: jornada própria e selo
+    var rvs = await sb.from("resellers").select("user_id");
+    var revDe = {}; if (!rvs.error) (rvs.data || []).forEach(function (x) { revDe[x.user_id] = 1; });
     var linhas = (a.data || []).map(function (x) {
       var pr = porId[x.user_id] || {};
       var eq = timeDe[x.user_id] && eqPorId[timeDe[x.user_id]], lider = liderPor[x.user_id];
       return "<tr><td><b>" + esc(pr.full_name || x.display_name || "—") + "</b><br><small>" + esc(pr.email || "") + "</small>" +
+        (revDe[x.user_id] ? '<br><span class="badge rev">Revenda</span>' : "") +
         (lider ? '<br><span class="badge ok">Master · ' + esc(lider.name) + "</span>" : "") + (eq ? '<br><span class="badge">' + esc(eq.name) + "</span>" : "") + "</td>" +
-        "<td>" + jornadaCelula(x) + "</td>" +
+        "<td>" + jornadaCelula(x, revDe[x.user_id] ? JORNADA_REV : JORNADA_PARC) + "</td>" +
         "<td>" + (x.slug ? '<a href="/p/' + esc(x.slug) + '" target="_blank" rel="noopener">/p/' + esc(x.slug) + "</a>" : "<small>sem página</small>") + "</td>" +
         "<td>" + (x.link_campus ? '<span class="badge ok">Mensal</span> ' : "") + (x.link_circulo ? '<span class="badge ok">Vitalício</span>' : "") + (!x.link_campus && !x.link_circulo ? "<small>nenhum</small>" : "") + "</td>" +
         "<td><small>" + new Date(x.created_at).toLocaleDateString("pt-BR") + "</small></td>" +
@@ -1454,6 +1672,125 @@
         adminAfiliados();
       });
     });
+  }
+
+  // ---------- Administração › Revendas ----------
+  // Pré-aprovação por e-mail: quando a pessoa se cadastra com esse e-mail, a conta já nasce como revenda, com os links fixos dela.
+  async function adminRevendas() {
+    var r = await sb.rpc("admin_revendas");
+    var corpo = $("adminCorpo"); if (!corpo) return;
+    if (r.error || !r.data) { corpo.innerHTML = '<div class="empty">Não foi possível carregar as revendas agora. Tente de novo em instantes.</div>'; return; }
+    var d = r.data, revs = d.revendas || [], convs = d.convites || [];
+    var linkCad = SITE + LINK_REVENDA;
+    var aPagar = 0;
+    revs.forEach(function (x) { (x.ciclos || []).forEach(function (c) { if (!c.atual && !c.pago_em) aPagar += Number(c.total) || 0; }); });
+    corpo.innerHTML =
+      '<div class="panel"><p class="eyebrow">Como funciona</p><ol class="guia">' +
+      "<li>Cadastre abaixo o nome, o e-mail e os valores de quem vai revender.</li>" +
+      "<li>Mande o link de cadastro da revenda. A pessoa se cadastra com o mesmo e-mail e cria a senha pelo e-mail que recebe.</li>" +
+      "<li>A conta já nasce como revenda: jornada sem nada da comissão de 50% ou da afiliação na Cakto, links de pagamento prontos (dos produtos · Site) e o campus em demonstração.</li>" +
+      "<li>As vendas pelos links de cada revenda aparecem aqui e no Meu espaço dela. No fim de cada ciclo, pague por Pix e marque como pago.</li></ol>" +
+      '<div class="copy-row"><span>' + esc(linkCad) + '</span><button class="btn small gold" type="button" data-copiar="' + esc(linkCad) + '">Copiar link de cadastro</button></div>' +
+      '<div class="tk-acts" style="margin-top:12px"><button class="btn small" type="button" id="bPrevia">Ver a área como revenda</button></div></div>' +
+      '<form class="panel" id="fRev" novalidate><h3>Nova revenda</h3><div class="form-grid">' +
+      '<div><label for="rNome">Nome</label><input id="rNome" type="text" maxlength="60" placeholder="Nome e sobrenome"></div>' +
+      '<div><label for="rEmail">E-mail</label><input id="rEmail" type="email" inputmode="email" placeholder="email@dela.com"></div>' +
+      '<div><label for="rFixo">Fixo por mês (R$)</label><input id="rFixo" type="number" min="0" step="0.01" value="1000"></div>' +
+      '<div><label for="rInicio">Início dos ciclos</label><input id="rInicio" type="date"><p class="hint">Vazio: começa no dia do cadastro.</p></div>' +
+      '<div><label for="rMensal">Por venda do Mensal (R$)</label><input id="rMensal" type="number" min="0" step="0.01" value="20"><p class="hint">Só a primeira mensalidade de cada aluno.</p></div>' +
+      '<div><label for="rVit">Por venda do Vitalício (R$)</label><input id="rVit" type="number" min="0" step="0.01" value="50"></div></div>' +
+      '<button class="btn gold" type="submit">Pré-aprovar e-mail</button><p class="msg" id="mRev" role="status"></p></form>' +
+      (convs.length ? '<div class="panel"><p class="eyebrow">Aguardando cadastro</p><div class="table-wrap"><table><thead><tr><th>Nome</th><th>Valores</th><th>Desde</th><th></th></tr></thead><tbody>' +
+        convs.map(function (c) {
+          return "<tr><td><b>" + esc(c.nome || "—") + "</b><br><small>" + esc(c.email) + "</small></td><td><small>" + esc(termosRev(c)) + (c.inicio ? "; ciclos a partir de " + dataBrAno(c.inicio) : "") + "</small></td>" +
+            "<td><small>" + new Date(c.created_at).toLocaleDateString("pt-BR") + '</small></td><td><button class="btn small danger" type="button" data-rev-cancelar="' + esc(c.email) + '">Cancelar</button></td></tr>';
+        }).join("") + "</tbody></table></div></div>" : "") +
+      '<section class="jr-sec" style="margin-top:22px"><div class="jr-sec-head"><div><p class="eyebrow">Revendas ativas</p><h2>' + revs.length + (revs.length === 1 ? " revenda" : " revendas") + "</h2>" +
+      (aPagar ? "<p>Ciclos fechados sem pagamento: <b>" + brl(aPagar) + "</b> no total.</p>" : "") + "</div></div>" +
+      (revs.length ? revs.map(function (x) {
+        return '<div class="panel rev-adm"><div class="rev-adm-top"><div><h3>' + esc(x.nome || x.email) + (x.status !== "active" ? ' <span class="badge err">Bloqueada</span>' : "") + (x.termos.fim ? ' <span class="badge">Encerrada em ' + dataBrAno(x.termos.fim) + "</span>" : "") + "</h3>" +
+          "<p class=\"hint\">" + esc(x.email) + " · " + esc(termosRev(x.termos)) + " · ciclos a partir de " + dataBrAno(x.termos.inicio) + " · código " + esc(x.code) + "</p></div>" +
+          (x.termos.fim ? "" : '<button class="btn small" type="button" data-rev-encerrar="' + esc(x.user_id) + '">Encerrar</button>') + "</div>" +
+          (x.slug ? '<p class="hint">Página: <a href="/p/' + esc(x.slug) + '" target="_blank" rel="noopener">' + esc(SITE_CURTO) + "/p/" + esc(x.slug) + "</a></p>" : '<p class="hint">Ainda sem página.</p>') +
+          painelRevHtml(x, true, x.user_id) + "</div>";
+      }).join("") : '<div class="mat-vazio"><p><b>Nenhuma revenda ainda.</b> Quando a primeira pessoa se cadastrar com o e-mail pré-aprovado, ela aparece aqui.</p></div>') + "</section>";
+    ligarCopiar();
+    $("bPrevia").addEventListener("click", entrarPrevia);
+    $("fRev").addEventListener("submit", async function (ev) {
+      ev.preventDefault();
+      var out = $("mRev");
+      var nome = $("rNome").value.trim(), email = $("rEmail").value.trim().toLowerCase();
+      var num = function (id) { var v = parseFloat(String($(id).value).replace(",", ".")); return isNaN(v) ? -1 : v; };
+      var fixo = num("rFixo"), pm = num("rMensal"), pv = num("rVit"), ini = $("rInicio").value || null;
+      if (nome.length < 2) { msg(out, "Digite o nome dela.", "err"); return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { msg(out, "Digite um e-mail válido.", "err"); return; }
+      if (fixo < 0 || pm < 0 || pv < 0) { msg(out, "Preencha os três valores (pode ser zero).", "err"); return; }
+      var b = ev.submitter || $("fRev").querySelector("button[type=submit]"); b.disabled = true; msg(out, "");
+      var rr = await sb.rpc("admin_revenda_convidar", { p_email: email, p_nome: nome, p_fixo: fixo, p_por_mensal: pm, p_por_vitalicio: pv, p_inicio: ini });
+      b.disabled = false;
+      if (rr.error) { msg(out, /parceiro/i.test(rr.error.message || "") ? rr.error.message : traduz(rr.error), "err"); return; }
+      toast(rr.data && rr.data.status === "ativada" ? "Conta convertida em revenda." : "E-mail pré-aprovado.");
+      await adminRevendas();
+      msg($("mRev"), rr.data && rr.data.status === "ativada"
+        ? "Esse e-mail já tinha conta na Área de Parceiros: a conta já virou revenda. Peça para a pessoa sair e entrar de novo."
+        : "Pronto. Mande o link de cadastro acima: a pessoa se cadastra com " + email + " e a conta já nasce como revenda.", "ok");
+    });
+    document.querySelectorAll("[data-rev-cancelar]").forEach(function (b) {
+      b.addEventListener("click", async function () {
+        if (!window.confirm("Cancelar a pré-aprovação deste e-mail?")) return;
+        b.disabled = true;
+        var rr = await sb.rpc("admin_revenda_cancelar_convite", { p_email: b.getAttribute("data-rev-cancelar") });
+        if (rr.error) { b.disabled = false; toast("Não foi possível cancelar."); return; }
+        toast("Pré-aprovação cancelada."); adminRevendas();
+      });
+    });
+    document.querySelectorAll("[data-rev-pagar]").forEach(function (b) {
+      b.addEventListener("click", async function () {
+        var valor = Number(b.getAttribute("data-valor")) || 0;
+        var txt = window.prompt("Valor pago por Pix neste ciclo (R$):", String(valor.toFixed(2)).replace(".", ","));
+        if (txt == null) return;
+        var v = parseFloat(String(txt).replace(/\./g, "").replace(",", "."));
+        if (isNaN(v) || v < 0) { toast("Valor inválido."); return; }
+        b.disabled = true;
+        var rr = await sb.rpc("admin_revenda_pagar", { p_user: b.getAttribute("data-rev-pagar"), p_ciclo: b.getAttribute("data-ciclo"), p_valor: v });
+        if (rr.error) { b.disabled = false; toast("Não foi possível marcar."); return; }
+        toast("Pagamento registrado."); adminRevendas();
+      });
+    });
+    document.querySelectorAll("[data-rev-desfazer]").forEach(function (b) {
+      b.addEventListener("click", async function () {
+        if (!window.confirm("Desfazer o registro deste pagamento? (O Pix não é cancelado: só o registro aqui.)")) return;
+        b.disabled = true;
+        var rr = await sb.rpc("admin_revenda_desfazer_pagamento", { p_user: b.getAttribute("data-rev-desfazer"), p_ciclo: b.getAttribute("data-ciclo") });
+        if (rr.error) { b.disabled = false; toast("Não foi possível desfazer."); return; }
+        toast("Registro desfeito."); adminRevendas();
+      });
+    });
+    document.querySelectorAll("[data-rev-encerrar]").forEach(function (b) {
+      b.addEventListener("click", async function () {
+        if (!window.confirm("Encerrar esta revenda hoje? O fixo para de contar a partir de amanhã e as vendas novas pelos links dela deixam de contar. Para cortar o acesso à área, use também Bloquear, na aba Afiliados.")) return;
+        b.disabled = true;
+        var rr = await sb.rpc("admin_revenda_encerrar", { p_user: b.getAttribute("data-rev-encerrar") });
+        if (rr.error) { b.disabled = false; toast("Não foi possível encerrar."); return; }
+        toast("Revenda encerrada."); adminRevendas();
+      });
+    });
+  }
+  // Prévia: o admin vê a área como uma revenda vê (nada fica salvo)
+  function entrarPrevia() {
+    st.previa = true;
+    st.rev = { code: "rev-exemplo", fixo_mensal: 1000, por_mensal: 20, por_vitalicio: 50, inicio: new Date().toISOString().slice(0, 10), fim: null };
+    st.ckSalvo = st.ck; st.ck = {}; st.abertas = null;
+    JORNADA = JORNADA_REV;
+    $("navAdmin").hidden = true; $("navEquipe").hidden = true;
+    if (location.hash === "#inicio") rota(); else location.hash = "inicio";
+  }
+  function sairPrevia() {
+    st.previa = false; st.rev = null; st.ck = st.ckSalvo || st.ck; st.abertas = null;
+    JORNADA = JORNADA_PARC;
+    $("navAdmin").hidden = !ehAdmin(); $("navEquipe").hidden = !st.minhas.length;
+    adminAba = "revendas";
+    if (location.hash === "#admin") rota(); else location.hash = "admin";
   }
 
   function adminAulas(edit) {
@@ -1500,9 +1837,12 @@
   function adminMaterial(edit) {
     var e = edit || {};
     var tipos = { link: "Link", file: "Arquivo para baixar", text: "Texto para copiar" };
+    var publicos = { todos: "Parceiros e revendas", parceiro: "Só parceiros", revenda: "Só revendas" };
     var linhas = st.materials.map(function (m) {
       var sec = SECOES.filter(function (x) { return x.id === secaoDe(m); })[0];
-      return "<tr><td><small>" + m.position + " · " + esc(sec ? sec.titulo : "") + " · " + esc(tipos[m.kind] || m.kind) + (m.key ? " · usado na jornada" : "") + "</small><br><b>" + esc(m.title) + "</b></td>" +
+      var pub = publicoDe(m);
+      return "<tr><td><small>" + m.position + " · " + esc(sec ? sec.titulo : "") + " · " + esc(tipos[m.kind] || m.kind) + (m.key ? " · usado na jornada" : "") + "</small><br><b>" + esc(m.title) + "</b>" +
+        (pub !== "todos" ? ' <span class="badge' + (pub === "revenda" ? " rev" : "") + '">' + publicos[pub] + "</span>" : "") + "</td>" +
         '<td><span class="badge ' + (m.active ? "ok" : "") + '">' + (m.active ? "Publicado" : "Oculto") + '</span></td><td><div class="row-actions"><button class="btn small" data-edit-mat="' + esc(m.id) + '">Editar</button><button class="btn small danger" data-del-mat="' + esc(m.id) + '">Excluir</button></div></td></tr>';
     }).join("");
     $("adminCorpo").innerHTML =
@@ -1512,23 +1852,28 @@
       '<div><label for="mPos">Ordem</label><input id="mPos" type="number" min="0" value="' + esc(e.position == null ? st.materials.length + 1 : e.position) + '"></div>' +
       '<div><label for="mSec">Seção</label><select id="mSec">' + SECOES.map(function (x) { return '<option value="' + x.id + '"' + (secaoDe(e) === x.id ? " selected" : "") + ">" + esc(x.titulo) + "</option>"; }).join("") + "</select></div>" +
       '<div><label for="mRes">Resumo (uma linha na lista)</label><input id="mRes" type="text" maxlength="160" value="' + esc(e.summary || "") + '"></div>' +
+      '<div><label for="mPub">Quem vê</label><select id="mPub">' + Object.keys(publicos).map(function (k) { return '<option value="' + k + '"' + (publicoDe(e) === k ? " selected" : "") + ">" + publicos[k] + "</option>"; }).join("") + "</select></div>" +
       '<div class="full"><label for="mUrl">Link (para Link ou Arquivo)</label><input id="mUrl" type="url" value="' + esc(e.url || "") + '" placeholder="https://…"></div>' +
       '<div class="full"><label for="mBody">Texto (descrição, ou o texto pronto para copiar)</label><textarea id="mBody" maxlength="12000" style="min-height:220px">' + esc(e.body || "") + "</textarea></div>" +
       '<label class="check full"><input id="mAtivo" type="checkbox"' + (e.active === false ? "" : " checked") + "> <span>Publicado para os parceiros</span></label></div>" +
-      (e.key ? '<p class="hint" style="font-size:14px">Este material aparece nas tarefas da Jornada do parceiro. Se ocultar ou excluir, o atalho some da tarefa.</p>' : "") +
+      (e.key ? '<p class="hint" style="font-size:14px">Este material aparece nas tarefas da Jornada do parceiro. Se ocultar ou excluir, o atalho some da tarefa.' +
+        (st.materials.filter(function (m) { return m.key === e.key; }).length > 1 ? " Ele tem uma versão para parceiros e outra para revendas: mudança feita aqui vale só para esta versão." : "") + "</p>" : "") +
+      '<p class="hint" style="font-size:14px">Revendas não veem nada que fale da comissão de 50% ou da afiliação na Cakto: texto assim fica em <b>Só parceiros</b>.</p>' +
       '<button class="btn gold" type="submit">' + (e.id ? "Salvar material" : "Adicionar material") + "</button>" + (e.id ? '<button class="link" type="button" id="bCancelarMat">Cancelar edição</button>' : "") + '<p class="msg" id="mMat"></p></form>' +
       '<div class="panel">' + (linhas ? '<div class="table-wrap"><table><thead><tr><th>Material</th><th>Status</th><th></th></tr></thead><tbody>' + linhas + "</tbody></table></div>" : '<div class="empty">Nenhum material cadastrado.</div>') + "</div>";
     if (e.id) $("bCancelarMat").addEventListener("click", function () { adminMaterial(); });
     $("fMat").addEventListener("submit", async function (ev) {
       ev.preventDefault();
       var out = $("mMat");
-      var d = { title: $("mTit").value.trim(), kind: $("mTipo").value, position: parseInt($("mPos").value, 10) || 0, url: $("mUrl").value.trim() || null, body: $("mBody").value.trim() || null, active: $("mAtivo").checked, section: $("mSec").value, summary: $("mRes").value.trim() || null };
+      var d = { title: $("mTit").value.trim(), kind: $("mTipo").value, position: parseInt($("mPos").value, 10) || 0, url: $("mUrl").value.trim() || null, body: $("mBody").value.trim() || null, active: $("mAtivo").checked, section: $("mSec").value, summary: $("mRes").value.trim() || null, audience: $("mPub").value };
       if (!d.title) { msg(out, "Preencha o título.", "err"); return; }
       if (d.url && !/^https:\/\//.test(d.url)) { msg(out, "O link precisa começar com https://", "err"); return; }
       if (d.kind !== "text" && !d.url) { msg(out, "Para Link ou Arquivo, preencha o link.", "err"); return; }
       if (d.kind === "text" && !d.body) { msg(out, "Escreva o texto que o parceiro vai copiar.", "err"); return; }
       var salvar = function (x) { return e.id ? sb.from("affiliate_materials").update(x).eq("id", e.id) : sb.from("affiliate_materials").insert(x); };
       var r = await salvar(d);
+      if (r.error && /audience/i.test(r.error.message || "") && /column|schema/i.test(r.error.message || "")) { delete d.audience; r = await salvar(d); }
+      if (r.error && /duplicate key/i.test(r.error.message || "")) { msg(out, "Já existe um material com essa chave para esse público. Escolha outro público em Quem vê.", "err"); return; }
       if (r.error && /section|summary/i.test(r.error.message || "")) { delete d.section; delete d.summary; r = await salvar(d); }
       if (r.error) { msg(out, traduz(r.error), "err"); return; }
       await carregarConteudo(); toast(e.id ? "Material salvo." : "Material adicionado."); adminMaterial();
@@ -1556,6 +1901,7 @@
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: "pkce" }
   });
   sb.auth.onAuthStateChange(function (evento) { if (evento === "SIGNED_OUT") views("vEntrar"); });
+  if (CAD_REV) modoCadastroRevenda();
   if (/cadastro/.test(location.hash) || equipeDoLink()) abaAuth("cadastro");
   mostrarEquipeDoLink();
   carregar();

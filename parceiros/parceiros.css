@@ -36,7 +36,7 @@ h2{font-size:22px}
 h3{font-size:17px}
 .lead{color:var(--muted);margin:0 0 18px}
 label{display:block;font-size:13px;font-weight:600;color:var(--muted);margin:14px 0 6px}
-input[type=text],input[type=email],input[type=password],input[type=url],input[type=number],select,textarea{width:100%;padding:13px 14px;border-radius:12px;border:1px solid var(--line);background:rgba(0,0,0,.28);outline:none;transition:border-color .15s}
+input[type=text],input[type=email],input[type=password],input[type=url],input[type=number],input[type=date],select,textarea{width:100%;padding:13px 14px;border-radius:12px;border:1px solid var(--line);background:rgba(0,0,0,.28);outline:none;transition:border-color .15s}
 textarea{min-height:110px;resize:vertical}
 input:focus,select:focus,textarea:focus{border-color:var(--gold)}
 .pw{position:relative}
@@ -451,3 +451,34 @@ a.mat-row{font-weight:400;line-height:1.5}
 /* tabela larga rola dentro da caixa, sem empurrar a página no celular */
 .shell>*{min-width:0}
 @media (max-width:700px){.eq-stats{grid-template-columns:1fr}}
+
+/* Revenda */
+.badge.rev{background:rgba(224,201,157,.14);border-color:rgba(224,201,157,.4);color:var(--goldl)}
+.jr-extra.solo{grid-template-columns:minmax(0,640px)}
+.rev-sub{margin:18px 0 8px}
+.rev-tab th.num,.rev-tab td.num{text-align:right;white-space:nowrap}
+.rev-tab td .badge{white-space:nowrap}
+.rev-plano{margin:14px 0 6px;color:var(--muted);font-size:14px}
+.rev-plano b{color:var(--cream)}
+.rev-adm + .rev-adm{margin-top:16px}
+.rev-adm-top{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.rev-adm-top h3{margin:0}
+.rev-adm-top .hint{margin-top:4px}
+.jr-aviso.previa{border-style:solid;border-color:rgba(224,201,157,.45);color:var(--cream)}
+@media (max-width:600px){
+  .rev-tab thead{display:none}
+  .rev-tab tbody tr{display:grid;gap:4px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .rev-tab td{border:0;padding:0}
+  .rev-vendas tbody tr{grid-template-columns:1fr auto;grid-template-areas:"plano valor" "cliente sit" "data sit"}
+  .rev-vendas td:nth-child(1){grid-area:data;font-size:12.5px;color:var(--dim)}
+  .rev-vendas td:nth-child(2){grid-area:plano;font-weight:700}
+  .rev-vendas td:nth-child(3){grid-area:cliente;color:var(--muted)}
+  .rev-vendas td:nth-child(4){grid-area:valor}
+  .rev-vendas td:nth-child(5){grid-area:sit;justify-self:end;align-self:center}
+  .rev-ciclos tbody tr{grid-template-columns:1fr}
+  .rev-ciclos td{display:flex;justify-content:space-between;gap:12px;text-align:right}
+  .rev-ciclos td::before{content:attr(data-l);color:var(--dim);font-size:13px;text-align:left}
+  .rev-ciclos td.acao{display:block;margin-top:6px}
+  .rev-ciclos td.acao::before{content:none}
+}
+
