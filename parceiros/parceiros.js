@@ -176,7 +176,18 @@
         return;
       }
       st.aff.checklist = JSON.parse(JSON.stringify(st.ck));
+      if (ehRev() && !st.rev.inicio && st.ck.live1) primeiraLiveMarcada();
     }, 500);
+  }
+  // revenda: o banco grava a data da primeira live quando a tarefa é marcada (começa o primeiro ciclo)
+  async function primeiraLiveMarcada() {
+    var rv = await sb.from("resellers").select("code,fixo_mensal,por_mensal,por_vitalicio,inicio,fim").eq("user_id", st.user.id).maybeSingle();
+    if (rv.error || !rv.data || !rv.data.inicio) return;
+    st.rev = rv.data; st.painel = null;
+    var p = rv.data.inicio.split("-"), d = new Date(Date.UTC(+p[0], +p[1] - 1 + 1, +p[2]));
+    if (d.getUTCDate() !== +p[2]) d = new Date(Date.UTC(+p[0], +p[1] - 1 + 2, 0));
+    toast("Primeira live registrada! O seu primeiro pagamento sai em " + d.toISOString().slice(0, 10).split("-").reverse().join("/") + ".");
+    if ($("revPainel")) mostrarPainelRev();
   }
   function setCk(k, ligado) {
     if (ligado) { if (st.ck[k]) return false; st.ck[k] = 1; }
@@ -807,9 +818,10 @@
         passos: [
           "Abra o guia e leia até o fim.",
           "Veja em Quanto você ganha, aqui no Meu espaço, o seu fixo por mês e quanto ganha em cada venda.",
-          "Guarde a regra: a venda conta para você quando a pessoa paga por um dos seus links ou pela sua página."
+          "Guarde a regra: a venda conta para você quando a pessoa paga por um dos seus links ou pela sua página.",
+          "Guarde também: o primeiro pagamento sai 30 dias depois da sua primeira live."
         ],
-        pronto: "Você sabe quanto ganha numa venda do Mensal e numa do Vitalício, e quando recebe."
+        pronto: "Você sabe quanto ganha numa venda do Mensal e numa do Vitalício, e quando recebe o primeiro pagamento."
       },
       links: {
         id: "links_rev", titulo: "Guarde os seus links de pagamento", tempo: "3 min", soAuto: false, auto: null, autoTxt: null,
@@ -821,6 +833,11 @@
         ],
         pronto: "Os dois links estão salvos no seu WhatsApp.",
         acoes: [{ t: "nav", h: "#pagina", l: "Ver meus links" }]
+      },
+      live1: {
+        extra: function () {
+          return '<p class="tk-nota"><b>O seu primeiro pagamento sai 30 dias depois desta live.</b> A contagem começa no dia em que você marcar esta tarefa, então marque só depois de fazer a live.</p>';
+        }
       },
       pos_live: {
         passos: [
@@ -1019,13 +1036,14 @@
   // ---------- Revenda: ganhos (fixo do mês + valor por venda feita pelos links dela) ----------
   function secaoGanhosRev() {
     return '<section class="jr-sec" id="sec-ganhos"><div class="jr-sec-head"><div><p class="eyebrow">Quanto você ganha</p><h2>Seus ganhos</h2>' +
-      "<p>" + esc(termosRev()) + ". No Mensal, conta a primeira mensalidade de cada aluno. O pagamento é por Pix, uma vez por mês, no fim de cada ciclo.</p></div></div>" +
+      "<p>" + esc(termosRev()) + ". No Mensal, conta a primeira mensalidade de cada aluno. <b>O primeiro pagamento sai 30 dias depois da sua primeira live</b>; depois, por Pix, uma vez por mês, sempre no mesmo dia.</p></div></div>" +
       '<div class="panel" id="revPainel"><div class="loader" style="margin:24px auto"></div></div></section>';
   }
   async function mostrarPainelRev() {
     var el = $("revPainel"); if (!el) return;
     if (st.previa) {
-      el.innerHTML = '<div class="mat-vazio"><p><b>Prévia.</b> Aqui a revenda vê o ciclo atual, as vendas feitas pelos links dela e quanto tem a receber. O que você vai pagar para cada uma fica em Administração › Revendas.</p></div>';
+      el.innerHTML = esperaLiveHtml({ termos: st.rev, pendentes: null }, false) +
+        '<div class="mat-vazio"><p><b>Prévia.</b> Depois da primeira live, aqui a revenda vê o ciclo atual, as vendas feitas pelos links dela e quanto tem a receber. O que você vai pagar para cada uma fica em Administração › Revendas.</p></div>';
       return;
     }
     if (!st.painel || Date.now() - st.painelEm > 60000) {
@@ -1044,16 +1062,26 @@
   function nomePlano(p) { return p === "vitalicio" ? "Vitalício" : "Mensal"; }
   function qtdVendas(n) { return n + (n === 1 ? " venda" : " vendas"); }
   // d: resultado de lowlab_revenda_painel / admin_revendas. admin: mostra o botão de pagamento em cada ciclo.
+  // antes da primeira live: ainda não há ciclo; as vendas já contam e entram no primeiro pagamento
+  function esperaLiveHtml(d, admin) {
+    var p = d.pendentes || null;
+    return '<div class="rev-espera"><p class="eyebrow">Primeiro pagamento</p><h3>30 dias depois da ' + (admin ? "primeira live dela" : "sua primeira live") + "</h3>" +
+      (admin
+        ? "<p>O primeiro ciclo começa no dia em que ela marcar a tarefa <b>Faça a sua primeira live</b> na jornada (ou na data que você informar abaixo). O fixo começa a contar nesse dia.</p>"
+        : "<p>A contagem começa no dia em que você marcar a tarefa <b>Faça a sua primeira live</b>, na etapa 6 da jornada. O fixo começa a contar nesse dia, e as vendas que você fizer antes também entram no primeiro pagamento.</p>") +
+      (p && p.n ? "<p><b>Vendas que já entram no primeiro pagamento:</b> " + qtdVendas(p.n) + " · " + brl(Number(p.valor) || 0) + "</p>" : "") + "</div>";
+  }
   function painelRevHtml(d, admin, uid) {
     var ciclos = d.ciclos || [], vendas = d.vendas || [];
     var atual = ciclos.filter(function (c) { return c.atual; })[0] || null;
-    var cards = atual
+    var primeiro = atual && atual.inicio === d.termos.inicio;
+    var cards = !d.termos.inicio ? esperaLiveHtml(d, admin) : atual
       ? '<div class="eq-stats">' +
-        '<div class="eq-stat"><span>Ciclo atual · ' + dataBr(atual.inicio) + " a " + dataBr(atual.fim) + "</span><b>" + brl(Number(atual.total) || 0) + "</b><small>" +
-          valorBr(atual.fixo) + " fixos + " + brl(Number(atual.vendas_valor) || 0) + " em vendas</small></div>" +
+        '<div class="eq-stat"><span>' + (primeiro ? "Primeiro ciclo · " : "Ciclo atual · ") + dataBr(atual.inicio) + " a " + dataBr(atual.fim) + "</span><b>" + brl(Number(atual.total) || 0) + "</b><small>" +
+          valorBr(atual.fixo) + " fixos + " + brl(Number(atual.vendas_valor) || 0) + " em vendas · " + (primeiro ? "primeiro pagamento em " : "pagamento em ") + dataBrAno(atual.pagamento) + "</small></div>" +
         '<div class="eq-stat"><span>Vendas do Mensal no ciclo</span><b>' + (atual.mensal || 0) + "</b><small>" + brl((atual.mensal || 0) * (Number(d.termos.por_mensal) || 0)) + "</small></div>" +
         '<div class="eq-stat"><span>Vendas do Vitalício no ciclo</span><b>' + (atual.vitalicio || 0) + "</b><small>" + brl((atual.vitalicio || 0) * (Number(d.termos.por_vitalicio) || 0)) + "</small></div></div>"
-      : '<div class="mat-vazio"><p><b>' + (d.termos.inicio > (d.hoje || "") ? "O primeiro ciclo começa em " + dataBrAno(d.termos.inicio) + "." : "Nenhum ciclo em aberto.") + "</b></p></div>";
+      : '<div class="mat-vazio"><p><b>' + (d.termos.inicio > (d.hoje || "") ? "A primeira live está marcada para " + dataBrAno(d.termos.inicio) + ". O primeiro pagamento sai em " + dataBrAno(d.termos.primeiro_pagamento) + "." : "Nenhum ciclo em aberto.") + "</b></p></div>";
     var tabVendas = !vendas.length
       ? '<div class="mat-vazio"><p><b>Nenhuma venda ainda.</b> As vendas aparecem aqui assim que o pagamento é aprovado.</p></div>'
       : '<div class="table-wrap"><table class="rev-tab rev-vendas"><thead><tr><th>Data</th><th>Plano</th><th>Cliente</th><th class="num">Valor</th><th>Situação</th></tr></thead><tbody>' +
@@ -1064,11 +1092,11 @@
             (v.situacao === "reembolso" || v.situacao === "chargeback" ? "—" : brl(Number(v.valor) || 0)) + '</td><td><span class="badge ' + s[0] + '">' + esc(txt) + "</span></td></tr>";
         }).join("") + "</tbody></table></div>";
     var fechados = ciclos.filter(function (c) { return !c.atual; });
-    var tabCiclos = !fechados.length && !admin ? "" :
+    var tabCiclos = !ciclos.length || (!fechados.length && !admin) ? "" :
       '<p class="eyebrow rev-sub">Ciclos</p><div class="table-wrap"><table class="rev-tab rev-ciclos"><thead><tr><th>Ciclo</th><th class="num">Mensal</th><th class="num">Vitalício</th><th class="num">Total</th><th>Pagamento</th>' + (admin ? "<th></th>" : "") + "</tr></thead><tbody>" +
       ciclos.map(function (c) {
         var pago = c.pago_em ? '<span class="badge ok">Pago em ' + dataBr(c.pago_em) + (Number(c.valor_pago) !== Number(c.total) ? " · " + brl(Number(c.valor_pago) || 0) : "") + "</span>"
-          : c.atual ? '<span class="badge">Em andamento</span>' : '<span class="badge err">A pagar</span>';
+          : c.atual ? '<span class="badge">Em andamento · paga em ' + dataBr(c.pagamento) + "</span>" : '<span class="badge err">A pagar</span>';
         // o ciclo em andamento só pode ser pago depois de fechar (o total ainda muda)
         var acao = !admin ? "" : '<td class="acao">' + (c.pago_em
           ? '<button class="btn small" type="button" data-rev-desfazer="' + esc(uid) + '" data-ciclo="' + esc(c.inicio) + '">Desfazer</button>'
@@ -1079,7 +1107,7 @@
       }).join("") + "</tbody></table></div>";
     var temGarantia = vendas.some(function (v) { return v.situacao === "garantia"; });
     return cards + '<p class="eyebrow rev-sub">Vendas pelos ' + (admin ? "links dela" : "seus links") + "</p>" + tabVendas + tabCiclos +
-      '<p class="hint">Conta a venda paga por ' + (admin ? "um dos links dela ou pela página dela" : "um dos seus links ou pela sua página") + ", a partir de " + dataBrAno(d.termos.inicio) +
+      '<p class="hint">Conta a venda paga por ' + (admin ? "um dos links dela ou pela página dela" : "um dos seus links ou pela sua página") + ", desde o cadastro" +
       ". Reembolso e chargeback não contam. No Mensal, conta só a primeira mensalidade de cada aluno." +
       (temGarantia ? " Em garantia: o aluno ainda pode pedir reembolso nos 7 dias da garantia; se pedir, a venda sai da conta." : "") + "</p>";
   }
@@ -1696,23 +1724,27 @@
       '<div><label for="rNome">Nome</label><input id="rNome" type="text" maxlength="60" placeholder="Nome e sobrenome"></div>' +
       '<div><label for="rEmail">E-mail</label><input id="rEmail" type="email" inputmode="email" placeholder="email@dela.com"></div>' +
       '<div><label for="rFixo">Fixo por mês (R$)</label><input id="rFixo" type="number" min="0" step="0.01" value="1000"></div>' +
-      '<div><label for="rInicio">Início dos ciclos</label><input id="rInicio" type="date"><p class="hint">Vazio: começa no dia do cadastro.</p></div>' +
+      '<div><label for="rInicio">Primeira live (se já fez)</label><input id="rInicio" type="date"><p class="hint">Vazio: o primeiro ciclo começa quando a pessoa marcar a primeira live na jornada. O primeiro pagamento sai 30 dias depois.</p></div>' +
       '<div><label for="rMensal">Por venda do Mensal (R$)</label><input id="rMensal" type="number" min="0" step="0.01" value="20"><p class="hint">Só a primeira mensalidade de cada aluno.</p></div>' +
       '<div><label for="rVit">Por venda do Vitalício (R$)</label><input id="rVit" type="number" min="0" step="0.01" value="50"></div></div>' +
       '<button class="btn gold" type="submit">Pré-aprovar e-mail</button><p class="msg" id="mRev" role="status"></p></form>' +
       (convs.length ? '<div class="panel"><p class="eyebrow">Aguardando cadastro</p><div class="table-wrap"><table><thead><tr><th>Nome</th><th>Valores</th><th>Desde</th><th></th></tr></thead><tbody>' +
         convs.map(function (c) {
-          return "<tr><td><b>" + esc(c.nome || "—") + "</b><br><small>" + esc(c.email) + "</small></td><td><small>" + esc(termosRev(c)) + (c.inicio ? "; ciclos a partir de " + dataBrAno(c.inicio) : "") + "</small></td>" +
+          return "<tr><td><b>" + esc(c.nome || "—") + "</b><br><small>" + esc(c.email) + "</small></td><td><small>" + esc(termosRev(c)) + (c.inicio ? "; primeira live em " + dataBrAno(c.inicio) : "") + "</small></td>" +
             "<td><small>" + new Date(c.created_at).toLocaleDateString("pt-BR") + '</small></td><td><button class="btn small danger" type="button" data-rev-cancelar="' + esc(c.email) + '">Cancelar</button></td></tr>';
         }).join("") + "</tbody></table></div></div>" : "") +
       '<section class="jr-sec" style="margin-top:22px"><div class="jr-sec-head"><div><p class="eyebrow">Revendas ativas</p><h2>' + revs.length + (revs.length === 1 ? " revenda" : " revendas") + "</h2>" +
       (aPagar ? "<p>Ciclos fechados sem pagamento: <b>" + brl(aPagar) + "</b> no total.</p>" : "") + "</div></div>" +
       (revs.length ? revs.map(function (x) {
         return '<div class="panel rev-adm"><div class="rev-adm-top"><div><h3>' + esc(x.nome || x.email) + (x.status !== "active" ? ' <span class="badge err">Bloqueada</span>' : "") + (x.termos.fim ? ' <span class="badge">Encerrada em ' + dataBrAno(x.termos.fim) + "</span>" : "") + "</h3>" +
-          "<p class=\"hint\">" + esc(x.email) + " · " + esc(termosRev(x.termos)) + " · ciclos a partir de " + dataBrAno(x.termos.inicio) + " · código " + esc(x.code) + "</p></div>" +
+          "<p class=\"hint\">" + esc(x.email) + " · " + esc(termosRev(x.termos)) + " · código " + esc(x.code) + "</p>" +
+          '<p class="hint">' + (x.termos.inicio ? "Primeira live em " + dataBrAno(x.termos.inicio) + " · primeiro pagamento em " + dataBrAno(x.termos.primeiro_pagamento) : "Aguardando a primeira live") + "</p></div>" +
           (x.termos.fim ? "" : '<button class="btn small" type="button" data-rev-encerrar="' + esc(x.user_id) + '">Encerrar</button>') + "</div>" +
           (x.slug ? '<p class="hint">Página: <a href="/p/' + esc(x.slug) + '" target="_blank" rel="noopener">' + esc(SITE_CURTO) + "/p/" + esc(x.slug) + "</a></p>" : '<p class="hint">Ainda sem página.</p>') +
-          painelRevHtml(x, true, x.user_id) + "</div>";
+          painelRevHtml(x, true, x.user_id) +
+          '<div class="rev-ini"><label for="ri-' + esc(x.user_id) + '">Data da primeira live</label><input id="ri-' + esc(x.user_id) + '" type="date" value="' + esc(x.termos.inicio || "") + '">' +
+          '<button class="btn small" type="button" data-rev-ini="' + esc(x.user_id) + '">Salvar data</button>' +
+          '<p class="hint">Use para corrigir, se ela marcou a tarefa em outro dia. Mudar a data muda os ciclos; os pagamentos já registrados ficam no ciclo da data antiga.</p></div>' + "</div>";
       }).join("") : '<div class="mat-vazio"><p><b>Nenhuma revenda ainda.</b> Quando a primeira pessoa se cadastrar com o e-mail pré-aprovado, ela aparece aqui.</p></div>') + "</section>";
     ligarCopiar();
     $("bPrevia").addEventListener("click", entrarPrevia);
@@ -1766,6 +1798,16 @@
         toast("Registro desfeito."); adminRevendas();
       });
     });
+    document.querySelectorAll("[data-rev-ini]").forEach(function (b) {
+      b.addEventListener("click", async function () {
+        var uid = b.getAttribute("data-rev-ini"), v = $("ri-" + uid).value || null;
+        if (!window.confirm(v ? "Salvar " + v.split("-").reverse().join("/") + " como a data da primeira live?" : "Apagar a data da primeira live? Os ciclos voltam a esperar a tarefa na jornada.")) return;
+        b.disabled = true;
+        var rr = await sb.rpc("admin_revenda_definir_inicio", { p_user: uid, p_inicio: v });
+        if (rr.error) { b.disabled = false; toast("Não foi possível salvar a data."); return; }
+        toast("Data salva."); adminRevendas();
+      });
+    });
     document.querySelectorAll("[data-rev-encerrar]").forEach(function (b) {
       b.addEventListener("click", async function () {
         if (!window.confirm("Encerrar esta revenda hoje? O fixo para de contar a partir de amanhã e as vendas novas pelos links dela deixam de contar. Para cortar o acesso à área, use também Bloquear, na aba Afiliados.")) return;
@@ -1779,7 +1821,7 @@
   // Prévia: o admin vê a área como uma revenda vê (nada fica salvo)
   function entrarPrevia() {
     st.previa = true;
-    st.rev = { code: "rev-exemplo", fixo_mensal: 1000, por_mensal: 20, por_vitalicio: 50, inicio: new Date().toISOString().slice(0, 10), fim: null };
+    st.rev = { code: "rev-exemplo", fixo_mensal: 1000, por_mensal: 20, por_vitalicio: 50, inicio: null, fim: null };
     st.ckSalvo = st.ck; st.ck = {}; st.abertas = null;
     JORNADA = JORNADA_REV;
     $("navAdmin").hidden = true; $("navEquipe").hidden = true;

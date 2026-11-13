@@ -481,4 +481,14 @@ a.mat-row{font-weight:400;line-height:1.5}
   .rev-ciclos td.acao{display:block;margin-top:6px}
   .rev-ciclos td.acao::before{content:none}
 }
+.rev-espera{border:1px solid rgba(224,201,157,.45);border-radius:14px;padding:16px 18px;background:rgba(224,201,157,.06);margin-bottom:6px}
+.rev-espera h3{margin:4px 0 8px}
+.rev-espera p{margin:6px 0 0;color:var(--muted);font-size:14.5px}
+.rev-espera p b{color:var(--cream)}
+.tk-nota{margin:10px 0 0;padding:10px 12px;border-left:3px solid var(--gold);background:rgba(224,201,157,.07);border-radius:0 8px 8px 0;font-size:14px;color:var(--muted)}
+.tk-nota b{color:var(--cream)}
+.rev-ini{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.rev-ini label{margin:0;font-size:13.5px}
+.rev-ini input{width:auto;min-width:170px}
+.rev-ini .hint{flex-basis:100%;margin:0}
 
