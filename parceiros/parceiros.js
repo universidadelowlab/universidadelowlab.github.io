@@ -11,9 +11,12 @@
   var RESERVADOS = ["admin", "lowlab", "parceiros", "campus", "acesso", "suporte", "oficial", "circulo"];
   var PLANOS = [
     // o campo link_circulo guarda o link do plano Vitalício (nome mantido no banco)
-    { id: "campus", nome: "Mensal", cakto: "LowLab Campus", preco: 297, periodo: "/mês", campo: "link_campus", ganho: "por mês, enquanto o aluno assinar", convite: "https://app.cakto.com.br/affiliate/invite/826bce51-e635-4962-9612-199ddb91c440" },
-    { id: "circulo", nome: "Vitalício", cakto: "LowLab Vitalício", preco: 597, periodo: " (pagamento único)", campo: "link_circulo", ganho: "por venda", convite: "https://app.cakto.com.br/affiliate/invite/b5a0b23f-83ae-47c1-9930-88a39b47f107" }
+    { id: "campus", nome: "Mensal", cakto: "LowLab Campus", preco: 147, periodo: "/mês", campo: "link_campus", ganho: "por mês, enquanto o aluno assinar", convite: "https://app.cakto.com.br/affiliate/invite/826bce51-e635-4962-9612-199ddb91c440" },
+    { id: "circulo", nome: "Vitalício", cakto: "LowLab Vitalício", preco: 297, periodo: " (pagamento único)", campo: "link_circulo", ganho: "por venda", convite: "https://app.cakto.com.br/affiliate/invite/b5a0b23f-83ae-47c1-9930-88a39b47f107" }
   ];
+  // Promoção de fim de ano (02/12 a 31/12/2026): Mensal R$ 147 (antes 297) e Vitalício R$ 297 (antes 597).
+  // Para encerrar: voltar os preços acima e deixar PROMO vazio ("").
+  var PROMO = "Promoção de fim de ano até 31/12: Mensal de R$\u00a0297 por R$\u00a0147 por mês (quem assinar na promoção mantém esse valor enquanto assinar) e Vitalício de R$\u00a0597 por R$\u00a0297. Os links não mudam.";
   // Comissão: 50% do valor da venda depois da taxa da Cakto (tabela de setembro de 2026).
   var COMISSAO = 0.5;
   var TAXAS = { pix: { pct: 0, fixo: 2.49, nome: "Pix" }, cartao: { pct: 0.0499, fixo: 2.49, nome: "Cartão" } };
@@ -462,7 +465,7 @@
         {
           id: "conv_campus", titulo: "Afilie-se ao plano Mensal", tempo: "2 min",
           auto: function (a) { return !!(a && a.link_campus); }, autoTxt: "Marca sozinha quando você clicar em Afiliar ao Mensal.",
-          desc: "Na Cakto, o Mensal se chama LowLab Campus. Comissão: cerca de R$\u00a0147 por mês no Pix, enquanto o aluno assinar.",
+          desc: "Na Cakto, o Mensal se chama LowLab Campus. Comissão: cerca de " + valorBr(Math.floor(comissaoDe(PLANOS[0].preco, "pix"))) + " por mês no Pix, enquanto o aluno assinar.",
           passos: ["Toque em Afiliar ao Mensal e entre com a sua conta da Cakto.", "Confirme o pedido de afiliação. A aprovação é automática."],
           pronto: "O LowLab Campus aparece em Produtos › Minhas Afiliações.",
           acoes: [{ t: "convite", p: "campus" }]
@@ -470,7 +473,7 @@
         {
           id: "conv_circulo", titulo: "Afilie-se ao plano Vitalício", tempo: "2 min",
           auto: function (a) { return !!(a && a.link_circulo); }, autoTxt: "Marca sozinha quando você clicar em Afiliar ao Vitalício.",
-          desc: "Na Cakto, o produto se chama LowLab Vitalício. Comissão: cerca de R$\u00a0297 por venda no Pix.",
+          desc: "Na Cakto, o produto se chama LowLab Vitalício. Comissão: cerca de " + valorBr(Math.floor(comissaoDe(PLANOS[1].preco, "pix"))) + " por venda no Pix.",
           passos: ["Toque em Afiliar ao Vitalício e entre com a sua conta da Cakto.", "Confirme o pedido de afiliação. A aprovação é automática."],
           pronto: "O LowLab Vitalício aparece em Produtos › Minhas Afiliações.",
           acoes: [{ t: "convite", p: "circulo" }]
@@ -914,6 +917,7 @@
       "<p>São " + JORNADA.length + " etapas, do cadastro à rotina de vendas. Cada tarefa diz o que fazer, quanto tempo leva e quando está pronta. Marque ao terminar: o progresso fica salvo na sua conta. Os textos prontos ficam na aba Consulta rápida, e os vídeos oficiais, na aba Vídeos para cortes.</p></div>" +
       '<div class="jr-atalhos"><span>Ir para:</span>' + chip("sec-jornada", "Jornada") + '<a class="chip" href="#consulta">Consulta rápida</a>' +
       '<a class="chip" href="#cortes">Vídeos para cortes</a>' + chip("sec-ganhos", "Quanto você ganha") + "</div>" +
+      (PROMO ? '<div class="jr-aviso previa">' + esc(PROMO) + "</div>" : "") +
       (!a && !st.previa ? '<div class="jr-aviso">Você está vendo a jornada como administrador, sem conta de parceiro. O progresso fica salvo só neste navegador.</div>' : "") +
       (st.team && !rev ? '<div class="jr-aviso">Você faz parte da <b>' + esc(st.team.name) + '</b>. Na etapa 2, os botões de afiliação já levam aos produtos da equipe. Quem lidera a equipe acompanha o seu progresso e as suas vendas: para as vendas aparecerem, use na Cakto o mesmo e-mail da sua conta aqui.</div>' + recadoEquipeHtml(st.team) : "") +
       topoJornada(pr, etapa, prox, a) +
