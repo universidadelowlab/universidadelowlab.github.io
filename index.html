@@ -251,6 +251,13 @@ input[type=range]::-moz-range-track{height:4px;background:transparent}
 .plan h3{font-family:var(--display);font-size:28px;font-weight:700}
 .plan > p{font-size:14px;color:var(--muted);margin-top:6px;line-height:1.5}
 .price{display:flex;align-items:baseline;gap:6px;margin:26px 0}
+/* Promoção de fim de ano (até 31/12/2026). Para encerrar: tirar .price-de, .promo-fa e voltar o pill do topo e os preços 297/597. */
+.price-de{margin:24px 0 -20px;font-size:14px;color:var(--dim)}
+.price-de s{color:var(--muted)}
+.promo-fa{max-width:1000px;margin:0 auto 34px;padding:16px 22px;border-radius:18px;border:1px solid rgba(213,189,145,.45);background:rgba(213,189,145,.07);display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;justify-content:center;text-align:center}
+.promo-fa b{font-family:var(--nav);font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--goldl)}
+.promo-fa span{font-size:14px;color:var(--muted)}
+a.pill{color:inherit;text-decoration:none}
 .price b{font-family:var(--display);font-size:64px;letter-spacing:-.04em;font-weight:700;line-height:1}
 .price span:last-child{color:var(--dim)}
 .plan ul{list-style:none;display:grid;gap:12px;font-size:14px;margin-bottom:30px;flex:1}
@@ -420,7 +427,8 @@ h1.word{display:flex;justify-content:center;perspective:800px}
 <header class="hero" id="topo">
   <div class="hero-bg" id="heroBg"><div class="hero-ph"></div><img class="hero-img" id="heroImg" src="/campus/assets/university-campus-hero-v1.webp" alt="" fetchpriority="high" decoding="async" onload="this.classList.add('ok')"></div><div class="hero-shade"></div><div class="grid"></div><div class="hero-glow" id="heroGlow"></div>
   <div class="hero-in wrap" id="heroIn">
-    <span class="pill eyebrow intro" style="--d:.1s"><span class="dot"></span>Para iniciantes e para quem já vende</span>
+    <!-- promoção de fim de ano; depois de 31/12 voltar para: <span class="pill eyebrow intro" style="--d:.1s"><span class="dot"></span>Para iniciantes e para quem já vende</span> -->
+    <a class="pill eyebrow intro" style="--d:.1s" href="#planos"><span class="dot"></span>Promoção de fim de ano · até 31/12</a>
     <h1 class="word" aria-label="LowLab"><span class="ch" style="--i:0">L</span><span class="ch" style="--i:1">O</span><span class="ch" style="--i:2">W</span><span class="ch gl" style="--i:3;--p:0%">L</span><span class="ch gl" style="--i:4;--p:50%">A</span><span class="ch gl" style="--i:5;--p:100%">B</span></h1>
     <div class="sub split intro-split" style="--d:.75s">Aprenda a criar e vender produtos digitais<br><span class="gold">em apenas 30 dias</span></div>
     <p class="lead intro" style="--d:1.15s">Um plano dia a dia, com o passo a passo nas ferramentas e IAs de cada etapa, para você colocar o seu produto à venda.</p>
@@ -684,13 +692,16 @@ h1.word{display:flex;justify-content:center;perspective:800px}
 
 <section class="sec-alt" id="planos"><div class="wrap">
   <div class="head reveal"><span class="eyebrow">◆ Planos</span><h2 class="split">Escolha como você<br><span class="gold">quer começar.</span></h2><p>Quer testar? Comece pelo Mensal. Já decidiu? O Vitalício é pagamento único. Os dois têm o chat do Círculo 1%, acesso imediato e 7 dias de garantia.</p></div>
+  <div class="promo-fa reveal"><b>Promoção de fim de ano</b><span>Até 31/12/2026, às 23h59 (horário de Brasília). Quem assinar o Mensal na promoção paga R$&nbsp;147 por mês enquanto mantiver a assinatura.</span></div>
   <div class="plans reveal stagger">
     <div class="plan tilt"><span class="for">Para testar</span><h3>Mensal</h3><p>A formação completa e o chat do Círculo 1%, pagando mês a mês.</p>
-      <div class="price"><span>R$</span><b>297</b><span>/mês</span></div>
-      <ul><li>14 módulos e 81 aulas</li><li>Aulas “Na prática” com ferramentas e IAs</li><li>Plano de execução de 30 dias</li><li>Simulador de meta e custo por venda</li><li>Modelos prontos de oferta, texto e anúncio</li><li><b>Círculo 1%</b>: chat da comunidade</li><li>Cancele quando quiser</li><li class="x">Ranking e premiações</li><li class="x">Call mensal em grupo</li></ul>
+      <div class="price-de">de <s>R$ 297</s> por</div>
+      <div class="price"><span>R$</span><b>147</b><span>/mês</span></div>
+      <ul><li>14 módulos e 81 aulas</li><li>Aulas “Na prática” com ferramentas e IAs</li><li>Plano de execução de 30 dias</li><li>Simulador de meta e custo por venda</li><li>Modelos prontos de oferta, texto e anúncio</li><li><b>Círculo 1%</b>: chat da comunidade</li><li><b>R$ 147 por mês</b> enquanto mantiver a assinatura</li><li>Cancele quando quiser</li><li class="x">Ranking e premiações</li><li class="x">Call mensal em grupo</li></ul>
       <a class="btn btn-line" href="https://pay.cakto.com.br/rxwauq4" data-plan="campus">Assinar o mensal →</a></div>
     <div class="plan elite tilt"><span class="tag">PAGAMENTO ÚNICO · ACESSO VITALÍCIO</span><span class="for">Para quem já decidiu</span><h3>Vitalício</h3><p>Pague uma vez e fique com tudo, sem mensalidade: ranking, premiações e uma call por mês.</p>
-      <div class="price"><span>R$</span><b>597</b><span>uma vez</span></div>
+      <div class="price-de">de <s>R$ 597</s> por</div>
+      <div class="price"><span>R$</span><b>297</b><span>uma vez</span></div>
       <ul><li>Tudo do plano Mensal</li><li><b>Acesso vitalício</b>, sem mensalidade</li><li><b>Call mensal em grupo</b> no grupo exclusivo</li><li><b>Ranking mensal</b>, live do Top 3 e mentoria para o 1º</li><li>Pulseira aos R$ 10K e placas aos R$ 50K e R$ 100K</li><li>Parcele no cartão em até 12x</li></ul>
       <a class="btn btn-gold" href="https://pay.cakto.com.br/avq292e" data-plan="circulo">Quero o vitalício →</a></div>
   </div>
@@ -705,7 +716,7 @@ h1.word{display:flex;justify-content:center;perspective:800px}
     <details><summary>Já vendo. O que a LowLab acrescenta?</summary><p>Os módulos de oferta, caminho da compra (order bump e upsell), anúncios no Meta, Google e TikTok, criativos e testes, métricas com UTMify e escala, com o passo a passo nas ferramentas. No Vitalício, você ainda tem o ranking, a live de análise do Top 3 e a call mensal.</p></details>
     <details><summary>Quanto tempo preciso por dia?</summary><p>No plano de 30 dias, de 2 a 3 horas por dia entre estudar e executar. Se o seu tempo for menor, dá para seguir no seu ritmo.</p></details>
     <details><summary>Preciso aparecer em vídeo?</summary><p>Não. O curso ensina criativos com demonstração de tela, imagens e vídeos sem rosto. Aparecer ajuda, mas não é obrigatório.</p></details>
-    <details><summary>Qual a diferença entre o Mensal e o Vitalício?</summary><p>Os dois dão acesso à formação completa (14 módulos, plano de execução de 30 dias, simulador e modelos) e ao chat da comunidade Círculo 1%. No Mensal você paga R$ 297 por mês e cancela quando quiser. No Vitalício você paga R$ 597 uma vez só, não tem mensalidade e ganha o que é exclusivo do plano: o grupo do Vitalício com a call mensal para tirar dúvidas, o ranking com live do Top 3 e mentoria para o 1º lugar, e as premiações por marcos de faturamento.</p></details>
+    <details><summary>Qual a diferença entre o Mensal e o Vitalício?</summary><p>Os dois dão acesso à formação completa (14 módulos, plano de execução de 30 dias, simulador e modelos) e ao chat da comunidade Círculo 1%. Na promoção de fim de ano (até 31/12/2026), o Mensal sai por R$ 147 por mês, e esse valor fica garantido enquanto você mantiver a assinatura; você cancela quando quiser. O Vitalício sai por R$ 297, pago uma vez só, sem mensalidade e ganha o que é exclusivo do plano: o grupo do Vitalício com a call mensal para tirar dúvidas, o ranking com live do Top 3 e mentoria para o 1º lugar, e as premiações por marcos de faturamento.</p></details>
     <details><summary>O que significa acesso vitalício?</summary><p>Você paga uma vez e mantém o acesso à plataforma, às atualizações e ao Círculo 1% enquanto a LowLab estiver em operação, sem nenhuma mensalidade. A call mensal acontece no grupo exclusivo do Vitalício dentro da comunidade, e a data também é avisada por e-mail.</p></details>
     <details><summary>Como funcionam o ranking e as premiações?</summary><p>O ranking e as premiações são exclusivos do plano Vitalício. Todo mês os membros do Vitalício enviam as vendas do mês comprovadas pelo painel do checkout. Os 3 primeiros têm as campanhas analisadas em uma live no grupo do Vitalício, e o 1º lugar ganha uma mentoria individual. Além disso, ao comprovar R$ 10 mil em faturamento você recebe uma pulseira exclusiva, e aos R$ 50 mil e R$ 100 mil, placas físicas.</p></details>
     <details><summary>Preciso ter experiência com anúncios?</summary><p>Não. A trilha começa do zero, com a lógica do produto digital barato e a escolha do assunto, e só chega nos anúncios depois que o seu produto e a sua página estão prontos.</p></details>
